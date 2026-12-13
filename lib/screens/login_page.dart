@@ -1,6 +1,26 @@
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'home_page.dart';
+import 'register_page.dart';
+
+// SKALA UKURAN UI
+double loginScale(BuildContext context) {
+  final double width = MediaQuery.of(context).size.width;
+
+  if (width >= 1000) return 1.6;
+  if (width >= 600) return 1.4;
+  return 1.0;
+}
+
+// SKALA KHUSUS TOMBOL DAN IKON
+double loginButtonScale(BuildContext context) {
+  final double width = MediaQuery.of(context).size.width;
+
+  if (width >= 1000) return 2.1;
+  if (width >= 600) return 1.8;
+  return 1.0;
+}
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -13,13 +33,11 @@ class _LoginPageState extends State<LoginPage> {
   static const Color green = Color(0xFF195C27);
   static const Color background = Color(0xFFF5F7F0);
 
-  final TextEditingController emailController =
-      TextEditingController();
-
-  final TextEditingController passwordController =
-      TextEditingController();
+  final TextEditingController emailController = TextEditingController();
+  final TextEditingController passwordController = TextEditingController();
 
   bool obscurePassword = true;
+  bool sedangLogin = false;
 
   @override
   void dispose() {
@@ -28,9 +46,11 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void login() {
-    if (emailController.text.trim().isEmpty ||
-        passwordController.text.isEmpty) {
+  Future<void> login() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Email dan password harus diisi.'),
@@ -39,23 +59,90 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const HomePage(),
-      ),
-    );
+    if (sedangLogin) return;
+
+    setState(() {
+      sedangLogin = true;
+    });
+
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      if (!mounted) return;
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const HomePage(),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      String pesan;
+
+      switch (e.code) {
+        case 'invalid-email':
+          pesan = 'Format email tidak valid.';
+          break;
+        case 'user-not-found':
+        case 'invalid-credential':
+          pesan = 'Email atau password salah. Silakan coba lagi.';
+          break;
+        case 'wrong-password':
+          pesan = 'Password yang kamu masukkan salah.';
+          break;
+        case 'user-disabled':
+          pesan = 'Akun ini telah dinonaktifkan.';
+          break;
+        case 'too-many-requests':
+          pesan = 'Terlalu banyak percobaan. Coba lagi nanti.';
+          break;
+        case 'network-request-failed':
+          pesan = 'Periksa koneksi internet kamu.';
+          break;
+        default:
+          pesan = 'Login gagal. Silakan coba kembali.';
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(pesan),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Terjadi kesalahan. Silakan coba kembali.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          sedangLogin = false;
+        });
+      }
+    }
   }
 
   Widget inputLabel(String title) {
+    final double s = loginScale(context);
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.only(bottom: 8 * s),
       child: Text(
         title,
-        style: const TextStyle(
-          fontSize: 13,
+        style: TextStyle(
+          fontSize: 13 * s,
           fontWeight: FontWeight.w600,
-          color: Color(0xFF263329),
+          color: const Color(0xFF263329),
         ),
       ),
     );
@@ -66,28 +153,30 @@ class _LoginPageState extends State<LoginPage> {
     Widget? prefix,
     Widget? suffix,
   }) {
+    final double s = loginScale(context);
+
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(
-        fontSize: 12,
+      hintStyle: TextStyle(
+        fontSize: 12 * s,
         color: Colors.grey,
       ),
       prefixIcon: prefix,
       suffixIcon: suffix,
       filled: true,
       fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 15,
-        vertical: 16,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: 15 * s,
+        vertical: 16 * s,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(12 * s),
         borderSide: const BorderSide(
           color: Color(0xFFDCE3D9),
         ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(12 * s),
         borderSide: const BorderSide(
           color: green,
           width: 1.5,
@@ -98,6 +187,11 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final double s = loginScale(context);
+    final double b = loginButtonScale(context);
+    final bool large = b > 1;
+    final double bs = large ? b * 0.85 : 1.0;
+
     return Scaffold(
       backgroundColor: background,
       body: SafeArea(
@@ -110,8 +204,8 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 child: IntrinsicHeight(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 25,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 25 * s,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -121,48 +215,48 @@ class _LoginPageState extends State<LoginPage> {
                         // Logo
                         Center(
                           child: Container(
-                            width: 78,
-                            height: 78,
+                            width: 78 * s,
+                            height: 78 * s,
                             decoration: BoxDecoration(
                               color: const Color(0xFFDCEEDC),
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(24 * s),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.landscape_outlined,
-                              size: 47,
+                              size: 47 * s,
                               color: green,
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 23),
+                        SizedBox(height: 23 * s),
 
                         // Judul
-                        const Center(
+                        Center(
                           child: Text(
                             'Selamat Datang',
                             style: TextStyle(
-                              fontSize: 25,
+                              fontSize: 25 * s,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF203325),
+                              color: const Color(0xFF203325),
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 8),
+                        SizedBox(height: 8 * s),
 
-                        const Center(
+                        Center(
                           child: Text(
                             'Masuk untuk melanjutkan perjalananmu',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Colors.blueGrey,
-                              fontSize: 12,
+                              fontSize: 12 * s,
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 34),
+                        SizedBox(height: 34 * s),
 
                         // Email
                         inputLabel('Email'),
@@ -170,17 +264,19 @@ class _LoginPageState extends State<LoginPage> {
                         TextField(
                           controller: emailController,
                           keyboardType: TextInputType.emailAddress,
+                          autocorrect: false,
+                          style: large ? TextStyle(fontSize: 16 * s) : null,
                           decoration: inputDecoration(
                             hint: 'Masukkan email kamu',
-                            prefix: const Icon(
+                            prefix: Icon(
                               Icons.email_outlined,
-                              size: 20,
+                              size: 20 * b,
                               color: green,
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 19),
+                        SizedBox(height: 19 * s),
 
                         // Password
                         inputLabel('Password'),
@@ -188,11 +284,12 @@ class _LoginPageState extends State<LoginPage> {
                         TextField(
                           controller: passwordController,
                           obscureText: obscurePassword,
+                          style: large ? TextStyle(fontSize: 16 * s) : null,
                           decoration: inputDecoration(
                             hint: 'Masukkan password',
-                            prefix: const Icon(
+                            prefix: Icon(
                               Icons.lock_outline,
-                              size: 20,
+                              size: 20 * b,
                               color: green,
                             ),
                             suffix: IconButton(
@@ -205,14 +302,14 @@ class _LoginPageState extends State<LoginPage> {
                                 obscurePassword
                                     ? Icons.visibility_off_outlined
                                     : Icons.visibility_outlined,
-                                size: 20,
+                                size: 20 * b,
                                 color: Colors.grey,
                               ),
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 12),
+                        SizedBox(height: 12 * s),
 
                         Align(
                           alignment: Alignment.centerRight,
@@ -226,55 +323,102 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               );
                             },
-                            child: const Text(
+                            child: Text(
                               'Lupa Password?',
                               style: TextStyle(
                                 color: green,
-                                fontSize: 11,
+                                fontSize: 11 * s,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 15),
+                        SizedBox(height: 15 * s),
 
-                        // Tombol login
+                        // Tombol Login
                         SizedBox(
                           width: double.infinity,
-                          height: 50,
+                          height: 50 * bs,
                           child: ElevatedButton(
-                            onPressed: login,
+                            onPressed: sedangLogin ? null : login,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: green,
                               foregroundColor: Colors.white,
+                              disabledBackgroundColor: green.withValues(alpha: 0.6),
                               elevation: 0,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(12 * s),
                               ),
                             ),
-                            child: const Text(
-                              'Masuk',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
+                            child: sedangLogin
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : Text(
+                                    'Masuk',
+                                    style: TextStyle(
+                                      fontSize: 14 * bs,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                          ),
+                        ),
+
+                        SizedBox(height: 18 * s),
+
+                        // Menu Registrasi
+                        Center(
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            children: [
+                              Text(
+                                'Belum punya akun? ',
+                                style: TextStyle(
+                                  fontSize: 12 * s,
+                                  color: Colors.blueGrey,
+                                ),
                               ),
-                            ),
+                              GestureDetector(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          const RegisterPage(),
+                                    ),
+                                  );
+                                },
+                                child: Text(
+                                  'Daftar sekarang',
+                                  style: TextStyle(
+                                    fontSize: 12 * s,
+                                    color: green,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
 
                         const Spacer(flex: 2),
 
                         // Footer
-                        const Center(
+                        Center(
                           child: Padding(
-                            padding: EdgeInsets.only(bottom: 18),
+                            padding: EdgeInsets.only(bottom: 18 * s),
                             child: Text(
                               'PUNCAK TRACK',
                               style: TextStyle(
                                 color: green,
-                                fontSize: 10,
-                                letterSpacing: 2,
+                                fontSize: 10 * s,
+                                letterSpacing: 2 * s,
                                 fontWeight: FontWeight.bold,
                               ),
                             ),

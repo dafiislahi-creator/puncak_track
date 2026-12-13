@@ -1,8 +1,27 @@
 
 import 'package:flutter/material.dart';
+import '../services/mountain_service.dart';
 
 const Color primaryGreen = Color(0xFF195C27);
 const Color pageBackground = Color(0xFFF7F8F2);
+
+// SKALA UKURAN UI
+double jelajahScale(BuildContext context) {
+  final double width = MediaQuery.of(context).size.width;
+
+  if (width >= 1000) return 1.6;
+  if (width >= 600) return 1.4;
+  return 1.0;
+}
+
+// SKALA KHUSUS TOMBOL DAN IKON
+double jelajahButtonScale(BuildContext context) {
+  final double width = MediaQuery.of(context).size.width;
+
+  if (width >= 1000) return 2.1;
+  if (width >= 600) return 1.8;
+  return 1.0;
+}
 
 // MODEL DATA JALUR
 class MountainRoute {
@@ -29,6 +48,7 @@ class MountainData {
   final String weather;
   final String weatherUpdate;
   final List<MountainRoute> routes;
+  final String image;
 
   const MountainData({
     required this.name,
@@ -39,101 +59,9 @@ class MountainData {
     required this.weather,
     required this.weatherUpdate,
     required this.routes,
+    required this.image,
   });
 }
-
-// DATA GUNUNG
-const List<MountainData> mountainList = [
-  MountainData(
-    name: 'Gunung Papandayan',
-    location: 'Garut, Jawa Barat',
-    elevation: '2.665 mdpl',
-    rating: '4,7',
-    isOpen: true,
-    weather: 'Cuaca cerah berawan. Tetap siapkan perlengkapan hujan.',
-    weatherUpdate: 'Diperbarui hari ini, 07.30',
-    routes: [
-      MountainRoute(
-        name: 'Jalur Camp David',
-        distance: '2,5 km',
-        duration: '3 jam',
-        difficulty: 'Mudah',
-      ),
-      MountainRoute(
-        name: 'Jalur Pondok Saladah',
-        distance: '4,5 km',
-        duration: '4 jam',
-        difficulty: 'Sedang',
-      ),
-      MountainRoute(
-        name: 'Jalur Tegal Alun',
-        distance: '6,0 km',
-        duration: '5 jam',
-        difficulty: 'Sedang',
-      ),
-    ],
-  ),
-  MountainData(
-    name: 'Gunung Gede',
-    location: 'Cianjur, Jawa Barat',
-    elevation: '2.958 mdpl',
-    rating: '4,8',
-    isOpen: true,
-    weather:
-        'Hujan diperkirakan sore hari. Siapkan jas hujan dan hindari jalur curam setelah pukul 16.00.',
-    weatherUpdate: 'Diperbarui hari ini, 07.30',
-    routes: [
-      MountainRoute(
-        name: 'Jalur Cibodas',
-        distance: '9,7 km',
-        duration: '6 jam',
-        difficulty: 'Sedang',
-      ),
-      MountainRoute(
-        name: 'Jalur Putri',
-        distance: '10,2 km',
-        duration: '6 jam',
-        difficulty: 'Sulit',
-      ),
-      MountainRoute(
-        name: 'Jalur Linggarjati',
-        distance: '11,5 km',
-        duration: '6 jam',
-        difficulty: 'Sulit',
-      ),
-    ],
-  ),
-  MountainData(
-    name: 'Gunung Ciremai',
-    location: 'Kuningan, Jawa Barat',
-    elevation: '3.078 mdpl',
-    rating: '4,6',
-    isOpen: false,
-    weather:
-        'Periksa informasi cuaca dan status jalur sebelum melakukan pendakian.',
-    weatherUpdate: 'Informasi contoh',
-    routes: [
-      MountainRoute(
-        name: 'Jalur Palutungan',
-        distance: '9,8 km',
-        duration: '7 jam',
-        difficulty: 'Sulit',
-      ),
-      MountainRoute(
-        name: 'Jalur Apuy',
-        distance: '8,5 km',
-        duration: '7 jam',
-        difficulty: 'Sulit',
-      ),
-      MountainRoute(
-        name: 'Jalur Linggarjati',
-        distance: '10,5 km',
-        duration: '8 jam',
-        difficulty: 'Sulit',
-      ),
-    ],
-  ),
-];
 
 // HALAMAN JELAJAH
 class JelajahPage extends StatefulWidget {
@@ -149,8 +77,11 @@ class _JelajahPageState extends State<JelajahPage> {
 
   String selectedFilter = 'Semua';
 
-  List<MountainData> get filteredMountains {
-    return mountainList.where((mountain) {
+  // FILTER DATA GUNUNG
+  List<MountainData> filteredMountains(
+    List<MountainData> data,
+  ) {
+    return data.where((mountain) {
       final search = searchController.text.toLowerCase();
 
       final matchesSearch =
@@ -167,6 +98,39 @@ class _JelajahPageState extends State<JelajahPage> {
     }).toList();
   }
 
+  // MENGUBAH DATA FIRESTORE MENJADI MODEL GUNUNG
+  MountainData konversiDataGunung(
+    Map<String, dynamic> data,
+  ) {
+    final List<dynamic> dataJalur =
+        data['jalur'] is List ? data['jalur'] : [];
+
+    final List<MountainRoute> routes = dataJalur.map((jalur) {
+      final Map<String, dynamic> route =
+          Map<String, dynamic>.from(jalur);
+
+      return MountainRoute(
+        name: route['nama']?.toString() ?? '',
+        distance: route['jarak']?.toString() ?? '-',
+        duration: route['durasi']?.toString() ?? '-',
+        difficulty: route['kesulitan']?.toString() ?? '-',
+      );
+    }).toList();
+
+    return MountainData(
+      name: data['nama']?.toString() ?? 'Tanpa nama',
+      location: data['lokasi']?.toString() ?? '-',
+      elevation: data['ketinggian']?.toString() ?? '-',
+      rating: data['rating']?.toString() ?? '-',
+      isOpen: data['isOpen'] == true,
+      weather: data['cuaca']?.toString() ??
+          'Belum ada informasi cuaca.',
+      weatherUpdate: data['updateCuaca']?.toString() ?? '-',
+      routes: routes,
+      image: data['image']?.toString() ?? '',
+    );
+  }
+
   @override
   void dispose() {
     searchController.dispose();
@@ -175,7 +139,8 @@ class _JelajahPageState extends State<JelajahPage> {
 
   @override
   Widget build(BuildContext context) {
-    final mountains = filteredMountains;
+    final double s = jelajahScale(context);
+    final double b = jelajahButtonScale(context);
 
     return Scaffold(
       backgroundColor: pageBackground,
@@ -184,8 +149,8 @@ class _JelajahPageState extends State<JelajahPage> {
           children: [
             // HEADER
             Container(
-              height: 65,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              height: 65 * s,
+              padding: EdgeInsets.symmetric(horizontal: 12 * s),
               decoration: const BoxDecoration(
                 border: Border(
                   bottom: BorderSide(
@@ -195,33 +160,27 @@ class _JelajahPageState extends State<JelajahPage> {
               ),
               child: Row(
                 children: [
-                  // TOMBOL KEMBALI
                   IconButton(
                     onPressed: () {
                       Navigator.pop(context);
                     },
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.arrow_back_ios_new,
                       color: primaryGreen,
-                      size: 21,
+                      size: 21 * b,
                     ),
                   ),
-
-                  const SizedBox(width: 5),
-
-                  // JUDUL
-                  const Expanded(
+                  SizedBox(width: 5 * s),
+                  Expanded(
                     child: Text(
                       'Jelajah Gunung',
                       style: TextStyle(
-                        fontSize: 19,
+                        fontSize: 19 * s,
                         fontWeight: FontWeight.bold,
                         color: primaryGreen,
                       ),
                     ),
                   ),
-
-                  // NOTIFIKASI
                   IconButton(
                     onPressed: () {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -232,10 +191,10 @@ class _JelajahPageState extends State<JelajahPage> {
                         ),
                       );
                     },
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.notifications_none,
                       color: primaryGreen,
-                      size: 25,
+                      size: 25 * b,
                     ),
                   ),
                 ],
@@ -244,139 +203,202 @@ class _JelajahPageState extends State<JelajahPage> {
 
             // ISI HALAMAN
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(18, 20, 18, 25),
-                children: [
-                  const Text(
-                    'Temukan Pendakian Berikutnya',
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-
-                  const SizedBox(height: 7),
-
-                  const Text(
-                    'Cari gunung dan jalur pendakian favoritmu.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: Colors.black54,
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // SEARCH BAR
-                  Container(
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: const Color(0xFFE0E5DF),
-                      ),
-                    ),
-                    child: TextField(
-                      controller: searchController,
-                      onChanged: (_) => setState(() {}),
-                      style: const TextStyle(fontSize: 14),
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(
-                          Icons.search,
-                          color: primaryGreen,
-                          size: 23,
-                        ),
-                        hintText: 'Cari nama gunung atau kota',
-                        hintStyle: TextStyle(
-                          fontSize: 13,
-                          color: Colors.black38,
-                        ),
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(
-                          vertical: 15,
+              child: StreamBuilder(
+                stream: MountainService.instance.pantauGunung(),
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20 * s),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.error_outline,
+                              size: 45 * b,
+                              color: Colors.red,
+                            ),
+                            SizedBox(height: 10 * s),
+                            Text(
+                              'Gagal mengambil data gunung.',
+                              style: TextStyle(fontSize: 14 * s),
+                              textAlign: TextAlign.center,
+                            ),
+                            SizedBox(height: 5 * s),
+                            Text(
+                              '${snapshot.error}',
+                              style: TextStyle(
+                                fontSize: 11 * s,
+                                color: Colors.black54,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
                         ),
                       ),
+                    );
+                  }
+
+                  if (snapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: primaryGreen,
+                      ),
+                    );
+                  }
+
+                  final docs = snapshot.data?.docs ?? [];
+
+                  final List<MountainData> dataGunung =
+                      docs.map((doc) {
+                    return konversiDataGunung(doc.data());
+                  }).toList();
+
+                  final mountains = filteredMountains(dataGunung);
+
+                  return ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      18 * s,
+                      20 * s,
+                      18 * s,
+                      25 * s,
                     ),
-                  ),
-
-                  const SizedBox(height: 17),
-
-                  // FILTER
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        filterButton('Semua'),
-                        filterButton('Buka'),
-                        filterButton('Jawa Barat'),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 25),
-
-                  // JUMLAH GUNUNG
-                  Row(
                     children: [
-                      Expanded(
-                        child: Text(
-                          '${mountains.length} Gunung Ditemukan',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                      Text(
+                        'Temukan Pendakian Berikutnya',
+                        style: TextStyle(
+                          fontSize: 19 * s,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+
+                      SizedBox(height: 7 * s),
+
+                      Text(
+                        'Cari gunung dan jalur pendakian favoritmu.',
+                        style: TextStyle(
+                          fontSize: 13 * s,
+                          color: Colors.black54,
+                        ),
+                      ),
+
+                      SizedBox(height: 20 * s),
+
+                      // SEARCH BAR
+                      Container(
+                        height: 52 * s,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14 * s),
+                          border: Border.all(
+                            color: const Color(0xFFE0E5DF),
+                          ),
+                        ),
+                        child: TextField(
+                          controller: searchController,
+                          onChanged: (_) => setState(() {}),
+                          style: TextStyle(fontSize: 14 * s),
+                          decoration: InputDecoration(
+                            prefixIcon: Icon(
+                              Icons.search,
+                              color: primaryGreen,
+                              size: 23 * b,
+                            ),
+                            hintText: 'Cari nama gunung atau kota',
+                            hintStyle: TextStyle(
+                              fontSize: 13 * s,
+                              color: Colors.black38,
+                            ),
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.symmetric(
+                              vertical: 15 * s,
+                            ),
                           ),
                         ),
                       ),
-                      GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            selectedFilter = 'Semua';
-                            searchController.clear();
-                          });
-                        },
-                        child: const Text(
-                          'Reset',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: primaryGreen,
-                            fontWeight: FontWeight.bold,
-                          ),
+
+                      SizedBox(height: 17 * s),
+
+                      // FILTER
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            filterButton('Semua'),
+                            filterButton('Buka'),
+                            filterButton('Jawa Barat'),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
 
-                  const SizedBox(height: 14),
+                      SizedBox(height: 25 * s),
 
-                  // DAFTAR GUNUNG
-                  if (mountains.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 45),
-                      child: Column(
+                      // JUMLAH GUNUNG
+                      Row(
                         children: [
-                          Icon(
-                            Icons.search_off,
-                            size: 50,
-                            color: Colors.black38,
+                          Expanded(
+                            child: Text(
+                              '${mountains.length} Gunung Ditemukan',
+                              style: TextStyle(
+                                fontSize: 16 * s,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
-                          SizedBox(height: 12),
-                          Text(
-                            'Gunung tidak ditemukan',
-                            style: TextStyle(
-                              color: Colors.black54,
-                              fontSize: 14,
+                          GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                selectedFilter = 'Semua';
+                                searchController.clear();
+                              });
+                            },
+                            child: Text(
+                              'Reset',
+                              style: TextStyle(
+                                fontSize: 13 * s,
+                                color: primaryGreen,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                    )
-                  else
-                    ...mountains.map(
-                      (mountain) => mountainCard(mountain),
-                    ),
-                ],
+
+                      SizedBox(height: 14 * s),
+
+                      // DAFTAR GUNUNG
+                      if (mountains.isEmpty)
+                        Padding(
+                          padding: EdgeInsets.only(top: 45 * s),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.search_off,
+                                size: 50 * b,
+                                color: Colors.black38,
+                              ),
+                              SizedBox(height: 12 * s),
+                              Text(
+                                dataGunung.isEmpty
+                                    ? 'Belum ada data gunung.'
+                                    : 'Gunung tidak ditemukan',
+                                style: TextStyle(
+                                  color: Colors.black54,
+                                  fontSize: 14 * s,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        ...mountains.map(
+                          (mountain) => mountainCard(mountain),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
           ],
@@ -388,6 +410,9 @@ class _JelajahPageState extends State<JelajahPage> {
   // FILTER BUTTON
   Widget filterButton(String label) {
     final isSelected = selectedFilter == label;
+    final double s = jelajahScale(context);
+    final double b = jelajahButtonScale(context);
+    final double fb = b > 1 ? b * 0.85 : 1.0;
 
     return GestureDetector(
       onTap: () {
@@ -396,35 +421,33 @@ class _JelajahPageState extends State<JelajahPage> {
         });
       },
       child: Container(
-        margin: const EdgeInsets.only(right: 9),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 17,
-          vertical: 11,
+        margin: EdgeInsets.only(right: 9 * s),
+        padding: EdgeInsets.symmetric(
+          horizontal: 17 * fb,
+          vertical: 11 * fb,
         ),
         decoration: BoxDecoration(
           color: isSelected
               ? const Color(0xFFDCEFE0)
               : const Color(0xFFEEF0EC),
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(22 * fb),
         ),
         child: Row(
           children: [
             if (isSelected) ...[
-              const Icon(
+              Icon(
                 Icons.check,
-                size: 14,
+                size: 14 * b,
                 color: primaryGreen,
               ),
-              const SizedBox(width: 5),
+              SizedBox(width: 5 * s),
             ],
             Text(
               label,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 12 * fb,
                 fontWeight: FontWeight.bold,
-                color: isSelected
-                    ? primaryGreen
-                    : Colors.black54,
+                color: isSelected ? primaryGreen : Colors.black54,
               ),
             ),
           ],
@@ -433,8 +456,51 @@ class _JelajahPageState extends State<JelajahPage> {
     );
   }
 
+  // WIDGET FOTO GUNUNG
+  Widget fotoGunung({
+    required String image,
+    required double width,
+    required double height,
+    required double radius,
+    required double iconSize,
+  }) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: image.trim().isNotEmpty
+            ? Image.asset(
+                image,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) {
+                  return Container(
+                    color: const Color(0xFFDCE9D8),
+                    child: Icon(
+                      Icons.broken_image_rounded,
+                      size: iconSize,
+                      color: primaryGreen,
+                    ),
+                  );
+                },
+              )
+            : Container(
+                color: const Color(0xFFDCE9D8),
+                child: Icon(
+                  Icons.landscape_outlined,
+                  size: iconSize,
+                  color: primaryGreen,
+                ),
+              ),
+      ),
+    );
+  }
+
   // KARTU GUNUNG
   Widget mountainCard(MountainData mountain) {
+    final double s = jelajahScale(context);
+    final double b = jelajahButtonScale(context);
+
     return GestureDetector(
       onTap: () {
         Navigator.push(
@@ -446,37 +512,27 @@ class _JelajahPageState extends State<JelajahPage> {
         );
       },
       child: Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.all(12),
+        margin: EdgeInsets.only(bottom: 14 * s),
+        padding: EdgeInsets.all(12 * s),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(16 * s),
           border: Border.all(
             color: const Color(0xFFE0E5DF),
           ),
         ),
         child: Row(
           children: [
-            Container(
-              width: 85,
-              height: 85,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFFDCE9D8),
-                    Color(0xFFF0E2C7),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: const Icon(
-                Icons.landscape_outlined,
-                size: 42,
-                color: primaryGreen,
-              ),
+            // FOTO GUNUNG
+            fotoGunung(
+              image: mountain.image,
+              width: 85 * s,
+              height: 85 * s,
+              radius: 13 * s,
+              iconSize: 42 * b,
             ),
 
-            const SizedBox(width: 13),
+            SizedBox(width: 13 * s),
 
             Expanded(
               child: Column(
@@ -484,27 +540,27 @@ class _JelajahPageState extends State<JelajahPage> {
                 children: [
                   Text(
                     mountain.name,
-                    style: const TextStyle(
-                      fontSize: 14,
+                    style: TextStyle(
+                      fontSize: 14 * s,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
 
-                  const SizedBox(height: 7),
+                  SizedBox(height: 7 * s),
 
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.location_on_outlined,
-                        size: 15,
+                        size: 15 * b,
                         color: Colors.blueGrey,
                       ),
-                      const SizedBox(width: 4),
+                      SizedBox(width: 4 * s),
                       Expanded(
                         child: Text(
                           mountain.location,
-                          style: const TextStyle(
-                            fontSize: 12,
+                          style: TextStyle(
+                            fontSize: 12 * s,
                             color: Colors.blueGrey,
                           ),
                         ),
@@ -512,40 +568,40 @@ class _JelajahPageState extends State<JelajahPage> {
                     ],
                   ),
 
-                  const SizedBox(height: 7),
+                  SizedBox(height: 7 * s),
 
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.landscape_outlined,
-                        size: 15,
+                        size: 15 * b,
                         color: Colors.blueGrey,
                       ),
-                      const SizedBox(width: 5),
+                      SizedBox(width: 5 * s),
                       Text(
                         mountain.elevation,
-                        style: const TextStyle(
-                          fontSize: 12,
+                        style: TextStyle(
+                          fontSize: 12 * s,
                           color: Colors.blueGrey,
                         ),
                       ),
                     ],
                   ),
 
-                  const SizedBox(height: 7),
+                  SizedBox(height: 7 * s),
 
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.star,
-                        size: 14,
+                        size: 14 * b,
                         color: Colors.orange,
                       ),
-                      const SizedBox(width: 4),
+                      SizedBox(width: 4 * s),
                       Text(
                         mountain.rating,
-                        style: const TextStyle(
-                          fontSize: 12,
+                        style: TextStyle(
+                          fontSize: 12 * s,
                           color: Colors.black54,
                         ),
                       ),
@@ -555,34 +611,34 @@ class _JelajahPageState extends State<JelajahPage> {
               ),
             ),
 
-            const SizedBox(width: 7),
+            SizedBox(width: 7 * s),
 
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 7,
+              padding: EdgeInsets.symmetric(
+                horizontal: 10 * s,
+                vertical: 7 * s,
               ),
               decoration: BoxDecoration(
                 color: mountain.isOpen
                     ? const Color(0xFFDCEFE0)
                     : const Color(0xFFEEF0EC),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(20 * s),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (mountain.isOpen)
-                    const Icon(
+                    Icon(
                       Icons.check,
                       color: primaryGreen,
-                      size: 12,
+                      size: 12 * b,
                     ),
                   if (mountain.isOpen)
-                    const SizedBox(width: 3),
+                    SizedBox(width: 3 * s),
                   Text(
                     mountain.isOpen ? 'Buka' : 'Tutup',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 11 * s,
                       fontWeight: FontWeight.bold,
                       color: mountain.isOpen
                           ? primaryGreen
@@ -600,7 +656,6 @@ class _JelajahPageState extends State<JelajahPage> {
 }
 
 // HALAMAN DETAIL GUNUNG
-
 class DetailGunungPage extends StatelessWidget {
   final MountainData mountain;
 
@@ -609,256 +664,105 @@ class DetailGunungPage extends StatelessWidget {
     required this.mountain,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: pageBackground,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // HEADER
-            SizedBox(
-              height: 52,
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new,
-                      color: primaryGreen,
-                      size: 20,
-                    ),
-                  ),
-                  const Text(
-                    'Detail Gunung',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: primaryGreen,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+  Color _warnaCuaca(String cuaca) {
+    final kondisi = cuaca.toLowerCase();
 
-            // KONTEN DETAIL
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 5, 16, 20),
-                children: [
-                  // ILUSTRASI GUNUNG
-                  Container(
-                    height: 155,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFFD8E0C7),
-                          Color(0xFFEDE2C5),
-                        ],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        Icons.landscape_outlined,
-                        size: 75,
-                        color: primaryGreen,
-                      ),
-                    ),
-                  ),
+    if (kondisi.contains('hujan')) {
+      return Colors.orange;
+    } else if (kondisi.contains('cerah')) {
+      return Colors.amber;
+    } else if (kondisi.contains('berawan') ||
+        kondisi.contains('mendung') ||
+        kondisi.contains('kabut')) {
+      return Colors.blueGrey;
+    }
 
-                  const SizedBox(height: 15),
+    return primaryGreen;
+  }
 
-                  // NAMA DAN STATUS
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          mountain.name,
-                          style: const TextStyle(
-                            fontSize: 21,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      statusBadge(),
-                    ],
-                  ),
+  IconData _ikonCuaca(String cuaca) {
+    final kondisi = cuaca.toLowerCase();
 
-                  const SizedBox(height: 6),
+    if (kondisi.contains('hujan')) {
+      return Icons.umbrella_rounded;
+    } else if (kondisi.contains('cerah')) {
+      return Icons.wb_sunny_rounded;
+    } else if (kondisi.contains('berawan') ||
+        kondisi.contains('mendung') ||
+        kondisi.contains('kabut')) {
+      return Icons.cloud_rounded;
+    }
 
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.location_on_outlined,
-                        size: 16,
-                        color: Colors.blueGrey,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        mountain.location,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.blueGrey,
-                        ),
-                      ),
-                    ],
-                  ),
+    return Icons.info_outline_rounded;
+  }
 
-                  const SizedBox(height: 14),
+  Color _warnaKesulitan(String kesulitan) {
+    final tingkat = kesulitan.toLowerCase();
 
-                  // INFORMASI GUNUNG
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 13,
-                      horizontal: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: const Color(0xFFE0E5DF),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: statisticItem(
-                            Icons.landscape_outlined,
-                            mountain.elevation,
-                            'Ketinggian',
-                          ),
-                        ),
-                        Expanded(
-                          child: statisticItem(
-                            Icons.route_outlined,
-                            '${mountain.routes.length} jalur',
-                            'Tersedia',
-                          ),
-                        ),
-                        Expanded(
-                          child: statisticItem(
-                            Icons.star_border,
-                            mountain.rating,
-                            'Penilaian',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+    if (tingkat.contains('mudah')) {
+      return Colors.green;
+    } else if (tingkat.contains('sedang')) {
+      return Colors.orange;
+    } else if (tingkat.contains('sulit') ||
+        tingkat.contains('berat')) {
+      return Colors.red;
+    }
 
-                  const SizedBox(height: 15),
+    return Colors.blueGrey;
+  }
 
-                  // PERINGATAN CUACA
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3D4),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: const Color(0xFFFFD477),
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.warning_amber_rounded,
-                          color: Color(0xFFAE7200),
-                          size: 22,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Peringatan Cuaca',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                mountain.weather,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  height: 1.4,
-                                  color: Colors.black54,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                mountain.weatherUpdate,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: Colors.black54,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+  Widget _badgeKesulitan(String kesulitan) {
+    final warna = _warnaKesulitan(kesulitan);
 
-                  const SizedBox(height: 18),
-
-                  // PILIHAN JALUR
-                  const Text(
-                    'Pilihan Jalur Pendakian',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  ...mountain.routes.map(
-                    (route) => routeCard(route),
-                  ),
-                ],
-              ),
-            ),
-          ],
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 6,
+      ),
+      decoration: BoxDecoration(
+        color: warna.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        kesulitan.isEmpty ? 'Belum ditentukan' : kesulitan,
+        style: TextStyle(
+          color: warna,
+          fontWeight: FontWeight.w600,
+          fontSize: 12,
         ),
       ),
     );
   }
 
-  // STATUS GUNUNG
-  Widget statusBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 6,
-      ),
-      decoration: BoxDecoration(
-        color: mountain.isOpen
-            ? const Color(0xFFDCEFE0)
-            : const Color(0xFFEDEFEA),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+  Widget _itemStatistik(
+    IconData icon,
+    String label,
+    String value,
+  ) {
+    return Expanded(
+      child: Column(
         children: [
           Icon(
-            mountain.isOpen ? Icons.check : Icons.close,
-            size: 12,
-            color: mountain.isOpen ? primaryGreen : Colors.grey,
+            icon,
+            color: primaryGreen,
+            size: 25,
           ),
-          const SizedBox(width: 3),
+          const SizedBox(height: 8),
           Text(
-            mountain.isOpen ? 'Buka' : 'Tutup',
-            style: TextStyle(
-              fontSize: 10,
+            value,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
               fontWeight: FontWeight.bold,
-              color: mountain.isOpen ? primaryGreen : Colors.grey,
+              fontSize: 15,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.grey,
+              fontSize: 12,
             ),
           ),
         ],
@@ -866,132 +770,334 @@ class DetailGunungPage extends StatelessWidget {
     );
   }
 
-  // INFORMASI STATISTIK
-  Widget statisticItem(
-    IconData icon,
-    String value,
-    String label,
-  ) {
-    return Column(
-      children: [
-        Icon(
-          icon,
-          size: 21,
-          color: primaryGreen,
-        ),
-        const SizedBox(height: 5),
-        Text(
-          value,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 10,
-            color: Colors.black54,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // KARTU JALUR
-  Widget routeCard(MountainRoute route) {
-    Color difficultyColor;
-    Color difficultyBackground;
-
-    switch (route.difficulty) {
-      case 'Mudah':
-        difficultyColor = primaryGreen;
-        difficultyBackground = const Color(0xFFE0F0E2);
-        break;
-      case 'Sedang':
-        difficultyColor = const Color(0xFFB96B24);
-        difficultyBackground = const Color(0xFFFFEFE0);
-        break;
-      default:
-        difficultyColor = Colors.red;
-        difficultyBackground = Colors.white;
-    }
-
+  Widget _kartuJalur(MountainRoute route) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 9),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFFE0E5DF),
-        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: const Color(0xFFEDF6EE),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: const Icon(
-              Icons.route_outlined,
-              color: primaryGreen,
-              size: 21,
-            ),
-          ),
-
-          const SizedBox(width: 11),
-
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              Expanded(
+                child: Text(
                   route.name,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  '${route.distance}  •  ${route.duration}',
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Colors.blueGrey,
+              ),
+              _badgeKesulitan(route.difficulty),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          Wrap(
+            spacing: 20,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.straighten_rounded,
+                    size: 17,
+                    color: Colors.grey,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    route.distance.isEmpty
+                        ? 'Jarak belum tersedia'
+                        : route.distance,
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.schedule_rounded,
+                    size: 17,
+                    color: Colors.grey,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    route.duration.isEmpty
+                        ? 'Durasi belum tersedia'
+                        : route.duration,
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final warnaCuaca = _warnaCuaca(mountain.weather);
+    final ikonCuaca = _ikonCuaca(mountain.weather);
+
+    final informasiCuaca = mountain.weather.trim().isEmpty
+        ? 'Belum ada informasi cuaca.'
+        : mountain.weather;
+
+    final pembaruanCuaca = mountain.weatherUpdate.trim().isEmpty
+        ? 'Waktu pembaruan belum tersedia.'
+        : mountain.weatherUpdate;
+
+    return Scaffold(
+      backgroundColor: pageBackground,
+      appBar: AppBar(
+        title: const Text(
+          'Detail Gunung',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // FOTO UTAMA GUNUNG
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: SizedBox(
+                height: 190,
+                width: double.infinity,
+                child: mountain.image.trim().isNotEmpty
+                    ? Image.asset(
+                        mountain.image,
+                        width: double.infinity,
+                        height: 190,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            color: const Color(0xFFDCE9D8),
+                            child: const Center(
+                              child: Icon(
+                                Icons.broken_image_rounded,
+                                size: 60,
+                                color: primaryGreen,
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                    : Container(
+                        color: const Color(0xFFDCE9D8),
+                        child: const Center(
+                          child: Icon(
+                            Icons.landscape_rounded,
+                            size: 70,
+                            color: primaryGreen,
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+
+            const SizedBox(height: 20),
+
+            // INFORMASI UTAMA GUNUNG
+            Text(
+              mountain.name,
+              style: const TextStyle(
+                fontSize: 25,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            Row(
+              children: [
+                const Icon(
+                  Icons.location_on_rounded,
+                  color: Colors.grey,
+                  size: 18,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    mountain.location,
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
 
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 9,
-              vertical: 7,
-            ),
-            decoration: BoxDecoration(
-              color: difficultyBackground,
-              borderRadius: BorderRadius.circular(20),
-              border: route.difficulty == 'Sulit'
-                  ? Border.all(color: Colors.red)
-                  : null,
-            ),
-            child: Text(
-              route.difficulty,
-              style: TextStyle(
-                fontSize: 10,
-                color: difficultyColor,
-                fontWeight: FontWeight.w500,
+            const SizedBox(height: 12),
+
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: mountain.isOpen
+                    ? Colors.green.withOpacity(0.12)
+                    : Colors.red.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                mountain.isOpen ? 'Buka' : 'Ditutup',
+                style: TextStyle(
+                  color: mountain.isOpen
+                      ? Colors.green
+                      : Colors.red,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
-          ),
-        ],
+
+            const SizedBox(height: 24),
+
+            // STATISTIK GUNUNG
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  _itemStatistik(
+                    Icons.terrain_rounded,
+                    'Ketinggian',
+                    mountain.elevation,
+                  ),
+                  _itemStatistik(
+                    Icons.route_rounded,
+                    'Jumlah Jalur',
+                    '${mountain.routes.length} Jalur',
+                  ),
+                  _itemStatistik(
+                    Icons.star_rounded,
+                    'Rating',
+                    mountain.rating,
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            // INFORMASI CUACA
+            const Text(
+              'Informasi Cuaca',
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: warnaCuaca.withOpacity(0.10),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: warnaCuaca.withOpacity(0.25),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    ikonCuaca,
+                    color: warnaCuaca,
+                    size: 32,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          informasiCuaca,
+                          style: TextStyle(
+                            color: warnaCuaca,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          pembaruanCuaca,
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            // DAFTAR JALUR PENDAKIAN
+            const Text(
+              'Pilihan Jalur Pendakian',
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            if (mountain.routes.isEmpty)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Text(
+                  'Belum ada informasi jalur pendakian.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey),
+                ),
+              )
+            else
+              ...mountain.routes.map(
+                (route) => _kartuJalur(route),
+              ),
+
+            const SizedBox(height: 20),
+          ],
+        ),
       ),
     );
   }

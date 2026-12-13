@@ -1,4 +1,6 @@
+
 import 'package:flutter/material.dart';
+import '../database/hive_database.dart';
 import 'jelajah_page.dart';
 import 'profile_page.dart';
 import 'statistik_page.dart';
@@ -10,8 +12,6 @@ const Color historyText = Color(0xFF183020);
 const Color historyGrey = Color(0xFF89928C);
 
 // SKALA UKURAN UI
-// HP = 1.0 (tampilan asli), tablet = 1.4, laptop/layar besar = 1.6.
-// Ubah angka di bawah ini jika ingin lebih besar atau lebih kecil.
 double historyScale(BuildContext context) {
   final double width = MediaQuery.of(context).size.width;
 
@@ -21,8 +21,6 @@ double historyScale(BuildContext context) {
 }
 
 // SKALA KHUSUS TOMBOL DAN IKON
-// Dibuat lebih besar dari skala umum agar tombol lebih terlihat di tablet/laptop.
-// HP = 1.0 (tampilan asli), tablet = 1.8, laptop/layar besar = 2.1.
 double historyButtonScale(BuildContext context) {
   final double width = MediaQuery.of(context).size.width;
 
@@ -40,6 +38,7 @@ class TrekData {
   final String duration;
   final String elevation;
   final String status;
+  final String? savedAt;
 
   const TrekData({
     required this.mountain,
@@ -49,7 +48,21 @@ class TrekData {
     required this.duration,
     required this.elevation,
     required this.status,
+    this.savedAt,
   });
+
+  factory TrekData.fromMap(Map<String, dynamic> data) {
+    return TrekData(
+      mountain: data['mountain']?.toString() ?? '',
+      route: data['route']?.toString() ?? '',
+      date: data['date']?.toString() ?? '',
+      distance: data['distance']?.toString() ?? '',
+      duration: data['duration']?.toString() ?? '',
+      elevation: data['elevation']?.toString() ?? '',
+      status: data['status']?.toString() ?? 'Selesai',
+      savedAt: data['savedAt']?.toString(),
+    );
+  }
 }
 
 class HistoryPage extends StatefulWidget {
@@ -63,36 +76,45 @@ class _HistoryPageState extends State<HistoryPage> {
   int selectedIndex = 2;
   String selectedFilter = 'Semua waktu';
 
-  final List<TrekData> historyData = const [
-    TrekData(
-      mountain: 'Gunung Gede',
-      route: 'Jalur Cibodas',
-      date: '12 Jan 2025',
-      distance: '8,4 km',
-      duration: '5j 20m',
-      elevation: '+1.120 m',
-      status: 'Selesai',
-    ),
-    TrekData(
-      mountain: 'Gunung Papandayan',
-      route: 'Jalur Camp David',
-      date: '20 Feb 2025',
-      distance: '6,2 km',
-      duration: '4j 10m',
-      elevation: '+850 m',
-      status: 'Selesai',
-    ),
-    TrekData(
-      mountain: 'Gunung Ciremai',
-      route: 'Jalur Apuy',
-      date: '15 Mar 2025',
-      distance: '12,5 km',
-      duration: '8j 30m',
-      elevation: '+1.450 m',
-      status: 'Selesai',
-    ),
-  ];
+  List<TrekData> historyData = [];
+  bool isLoading = true;
+  String? errorMessage;
 
+  @override
+  void initState() {
+    super.initState();
+    loadHistory();
+  }
+
+  // MEMBACA DATA RIWAYAT DARI HIVE
+  Future<void> loadHistory() async {
+    try {
+      final savedData = HiveDatabase.ambilRiwayat();
+
+      final loadedHistory = savedData
+          .map((item) => TrekData.fromMap(item))
+          .toList()
+          .reversed
+          .toList();
+
+      if (!mounted) return;
+
+      setState(() {
+        historyData = loadedHistory;
+        isLoading = false;
+        errorMessage = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        isLoading = false;
+        errorMessage = 'Gagal membaca riwayat: $e';
+      });
+    }
+  }
+
+  // FILTER RIWAYAT
   List<TrekData> get filteredHistory {
     if (selectedFilter == '2025') {
       return historyData
@@ -101,13 +123,25 @@ class _HistoryPageState extends State<HistoryPage> {
     }
 
     if (selectedFilter == '30 hari') {
-      // Data contoh saat ini belum memiliki pendakian dalam 30 hari terakhir.
-      return [];
+      final batasTanggal =
+          DateTime.now().subtract(const Duration(days: 30));
+
+      return historyData.where((item) {
+        if (item.savedAt == null) return false;
+
+        final tanggalSimpan = DateTime.tryParse(item.savedAt!);
+
+        if (tanggalSimpan == null) return false;
+
+        return tanggalSimpan.isAfter(batasTanggal) ||
+            tanggalSimpan.isAtSameMomentAs(batasTanggal);
+      }).toList();
     }
 
     return historyData;
   }
 
+  // MEMBUKA HALAMAN STATISTIK
   void openStatistics() {
     Navigator.push(
       context,
@@ -117,6 +151,7 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
+  // NAVIGASI BOTTOM BAR
   void navigateTo(int index) {
     if (index == 0) {
       Navigator.popUntil(context, (route) => route.isFirst);
@@ -137,6 +172,7 @@ class _HistoryPageState extends State<HistoryPage> {
     }
   }
 
+  // ITEM BOTTOM NAVIGATION
   Widget bottomItem(IconData icon, String label, int index) {
     final bool active = selectedIndex == index;
     final double s = historyScale(context);
@@ -152,6 +188,8 @@ class _HistoryPageState extends State<HistoryPage> {
 
           if (index != 2) {
             navigateTo(index);
+          } else {
+            loadHistory();
           }
         },
         child: Padding(
@@ -159,10 +197,12 @@ class _HistoryPageState extends State<HistoryPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Di tablet/laptop, menu aktif diberi latar "pil" agar lebih jelas.
               Container(
                 padding: large
-                    ? EdgeInsets.symmetric(horizontal: 18 * s, vertical: 5 * s)
+                    ? EdgeInsets.symmetric(
+                        horizontal: 18 * s,
+                        vertical: 5 * s,
+                      )
                     : EdgeInsets.zero,
                 decoration: large && active
                     ? BoxDecoration(
@@ -193,6 +233,7 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
+  // TOMBOL FILTER
   Widget filterButton(String label) {
     final bool active = selectedFilter == label;
     final double s = historyButtonScale(context);
@@ -224,6 +265,48 @@ class _HistoryPageState extends State<HistoryPage> {
             color: active ? Colors.white : historyGrey,
           ),
         ),
+      ),
+    );
+  }
+
+  // TAMPILAN KETIKA BELUM ADA DATA
+  Widget emptyHistory(double s) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(
+        vertical: 35 * s,
+        horizontal: 20 * s,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16 * s),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.history,
+            color: historyGrey,
+            size: 40 * s,
+          ),
+          SizedBox(height: 12 * s),
+          Text(
+            'Belum ada riwayat pendakian',
+            style: TextStyle(
+              fontSize: 14 * s,
+              fontWeight: FontWeight.w600,
+              color: historyText,
+            ),
+          ),
+          SizedBox(height: 5 * s),
+          Text(
+            'Aktivitas pendakian akan muncul di sini.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12 * s,
+              color: historyGrey,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -263,13 +346,10 @@ class _HistoryPageState extends State<HistoryPage> {
                       ),
                     ),
                   ),
-
-                  // TOMBOL STATISTIK
                   IconButton(
                     onPressed: openStatistics,
                     tooltip: 'Statistik Pendakian',
                     iconSize: 28 * b,
-                    // Di tablet/laptop tombol diberi latar agar lebih terlihat.
                     style: b > 1
                         ? IconButton.styleFrom(
                             backgroundColor: historyLightGreen,
@@ -290,113 +370,105 @@ class _HistoryPageState extends State<HistoryPage> {
               color: Color(0xFFE3E5DC),
             ),
 
-            // CONTENT (lebar penuh, 1 kolom, sama di semua ukuran layar)
+            // CONTENT
             Expanded(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(16 * s),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // FILTER
-                      Text(
-                        'Filter Riwayat',
-                        style: TextStyle(
-                          fontSize: 15 * s,
-                          fontWeight: FontWeight.bold,
-                          color: historyText,
+              child: RefreshIndicator(
+                onRefresh: loadHistory,
+                color: historyGreen,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.all(16 * s),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // FILTER
+                        Text(
+                          'Filter Riwayat',
+                          style: TextStyle(
+                            fontSize: 15 * s,
+                            fontWeight: FontWeight.bold,
+                            color: historyText,
+                          ),
                         ),
-                      ),
-                      SizedBox(height: 12 * s),
+                        SizedBox(height: 12 * s),
 
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            filterButton('Semua waktu'),
-                            SizedBox(width: 8 * s),
-                            filterButton('30 hari'),
-                            SizedBox(width: 8 * s),
-                            filterButton('2025'),
-                          ],
-                        ),
-                      ),
-
-                      SizedBox(height: 22 * s),
-
-                      // ACTIVITY TITLE
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Aktivitas Pendakian',
-                            style: TextStyle(
-                              fontSize: 17 * s,
-                              fontWeight: FontWeight.bold,
-                              color: historyText,
-                            ),
-                          ),
-                          Text(
-                            '${records.length} aktivitas',
-                            style: TextStyle(
-                              fontSize: 12 * s,
-                              color: historyGrey,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      SizedBox(height: 12 * s),
-
-                      // HISTORY LIST
-                      if (records.isEmpty)
-                        Container(
-                          width: double.infinity,
-                          padding: EdgeInsets.symmetric(
-                            vertical: 35 * s,
-                            horizontal: 20 * s,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16 * s),
-                          ),
-                          child: Column(
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
                             children: [
-                              Icon(
-                                Icons.history,
-                                color: historyGrey,
-                                size: 40 * s,
-                              ),
-                              SizedBox(height: 12 * s),
-                              Text(
-                                'Belum ada riwayat pendakian',
-                                style: TextStyle(
-                                  fontSize: 14 * s,
-                                  fontWeight: FontWeight.w600,
-                                  color: historyText,
-                                ),
-                              ),
-                              SizedBox(height: 5 * s),
-                              Text(
-                                'Aktivitas pendakian akan muncul di sini.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 12 * s,
-                                  color: historyGrey,
-                                ),
-                              ),
+                              filterButton('Semua waktu'),
+                              SizedBox(width: 8 * s),
+                              filterButton('30 hari'),
+                              SizedBox(width: 8 * s),
+                              filterButton('2025'),
                             ],
                           ),
-                        )
-                      else
-                        ...records.map(
-                          (item) => Padding(
-                            padding: EdgeInsets.only(bottom: 13 * s),
-                            child: HistoryCard(data: item),
-                          ),
                         ),
-                    ],
+
+                        SizedBox(height: 22 * s),
+
+                        // JUDUL AKTIVITAS
+                        Row(
+                          mainAxisAlignment:
+                              MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Aktivitas Pendakian',
+                              style: TextStyle(
+                                fontSize: 17 * s,
+                                fontWeight: FontWeight.bold,
+                                color: historyText,
+                              ),
+                            ),
+                            Text(
+                              '${records.length} aktivitas',
+                              style: TextStyle(
+                                fontSize: 12 * s,
+                                color: historyGrey,
+                              ),
+                            ),
+                          ],
+                        ),
+
+                        SizedBox(height: 12 * s),
+
+                        // DAFTAR RIWAYAT
+                        if (isLoading)
+                          const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(30),
+                              child: CircularProgressIndicator(
+                                color: historyGreen,
+                              ),
+                            ),
+                          )
+                        else if (errorMessage != null)
+                          Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(20 * s),
+                              child: Text(
+                                errorMessage!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.red,
+                                  fontSize: 12 * s,
+                                ),
+                              ),
+                            ),
+                          )
+                        else if (records.isEmpty)
+                          emptyHistory(s)
+                        else
+                          ...records.map(
+                            (item) => Padding(
+                              padding: EdgeInsets.only(bottom: 13 * s),
+                              child: HistoryCard(data: item),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -405,7 +477,7 @@ class _HistoryPageState extends State<HistoryPage> {
         ),
       ),
 
-      // BOTTOM NAVIGATION (sama di semua ukuran layar)
+      // BOTTOM NAVIGATION
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
           color: Colors.white,
@@ -457,7 +529,7 @@ class HistoryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // MOUNTAIN NAME AND STATUS
+          // NAMA GUNUNG DAN STATUS
           Row(
             children: [
               Container(
@@ -530,7 +602,7 @@ class HistoryCard extends StatelessWidget {
           ),
           SizedBox(height: 12 * s),
 
-          // DATE
+          // TANGGAL
           Row(
             children: [
               Icon(
@@ -551,7 +623,7 @@ class HistoryCard extends StatelessWidget {
 
           SizedBox(height: 14 * s),
 
-          // ACTIVITY DETAILS
+          // DETAIL AKTIVITAS
           Row(
             children: [
               _HistoryInfo(

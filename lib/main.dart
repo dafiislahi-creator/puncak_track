@@ -2,10 +2,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:device_preview/device_preview.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
+import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Inisialisasi Firebase
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  // Inisialisasi Hive
+  await Hive.initFlutter();
+
+  // Membuka database
+  final historyBox = await Hive.openBox('trek_history');
+  await Hive.openBox('checkpoints');
+  await Hive.openBox('active_session');
+
+  // Informasi pengecekan database
+  debugPrint('========== CEK DATABASE HIVE ==========');
+  debugPrint('Jumlah riwayat: ${historyBox.length}');
+  debugPrint('========================================');
+
   runApp(
     DevicePreview(
       enabled: !kReleaseMode,
@@ -22,7 +45,6 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Puncak Track',
       debugShowCheckedModeBanner: false,
-
       locale: DevicePreview.locale(context),
       builder: DevicePreview.appBuilder,
 

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "125185685825",
+    "project_id": "puncaktrack-108f1",
+    "storage_bucket": "puncaktrack-108f1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:125185685825:android:e7a108dbb0cc82799a09c0",
+        "android_client_info": {
+          "package_name": "com.example.puncak_track"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAS8j6gwowSL-IHutPs9FApaLXg9WW-Ckc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
